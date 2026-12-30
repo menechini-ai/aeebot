@@ -185,7 +185,7 @@ fn channel_login() -> Result<()> {
     use std::process::Command;
 
     println!();
-    println!("{}", "🦀 Aeebot — WhatsApp Login".cyan().bold());
+    println!("{}", "🦣 Aeebot — WhatsApp Login".cyan().bold());
     println!();
 
     // Find the bridge directory

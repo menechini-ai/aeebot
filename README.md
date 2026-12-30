@@ -12,7 +12,7 @@
 
 ---
 
-🦀 **AeeBot** is an **ultra-lightweight** personal AI assistant built entirely in Rust.
+🦣 **AeeBot** is an **ultra-lightweight** personal AI assistant built entirely in Rust.
 
 ⚡️ Ships as a **single static binary** (~18K lines of Rust) with no Python, no pip, no runtime dependencies.
 

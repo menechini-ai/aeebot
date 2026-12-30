@@ -384,7 +384,7 @@ aeebot status
 
 Sample output:
 ```
-🦀 Aeebot Status
+🦣 Aeebot Status
 
   Config:            ~/.aeebot/config.json ✓
   Workspace:         ~/.aeebot/workspace ✓

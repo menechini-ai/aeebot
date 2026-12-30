@@ -23,7 +23,7 @@ pub fn expand_tilde(path: &str) -> PathBuf {
 pub fn print_response(response: &str, _render_markdown: bool) {
     // TODO: add termimad or similar markdown renderer when render_markdown=true
     println!();
-    println!("{}", "🦀 Aeebot".cyan().bold());
+    println!("{}", "🦣 Aeebot".cyan().bold());
     if response.is_empty() {
         println!("{}", "(no response)".dimmed());
     } else {
@@ -36,7 +36,7 @@ pub fn print_response(response: &str, _render_markdown: bool) {
 pub fn print_banner() {
     let version = env!("CARGO_PKG_VERSION");
     println!();
-    println!("{}  v{}", "🦀 Aeebot".cyan().bold(), version.dimmed());
+    println!("{}  v{}", "🦣 Aeebot".cyan().bold(), version.dimmed());
     println!("{}", "Type a message, or \"exit\" to quit.".dimmed());
     println!();
 }

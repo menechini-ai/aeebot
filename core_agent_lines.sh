@@ -20,7 +20,7 @@ RESET="\033[0m"
 detail=false
 [[ "${1:-}" == "--detail" ]] && detail=true
 
-echo -e "${BOLD}🦀 AeeBot — Lines of Code${RESET}"
+echo -e "${BOLD}🦣 AeeBot — Lines of Code${RESET}"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 total_rust=0

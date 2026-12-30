@@ -366,5 +366,5 @@ chore(docker): update base image to debian bookworm
 Open a [Discussion](https://github.com/DioCrafts/AeeBot/discussions) on GitHub or reach out to the maintainers.
 
 <p align="center">
-  <sub>Thank you for helping make AeeBot better! 🦀</sub>
+  <sub>Thank you for helping make AeeBot better! 🦣</sub>
 </p>

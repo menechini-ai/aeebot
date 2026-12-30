@@ -372,7 +372,7 @@ async fn run_job(id: &str) -> Result<()> {
     service.execute_job(id).await;
 
     println!();
-    println!("{}", "🦀 Aeebot".cyan().bold());
+    println!("{}", "🦣 Aeebot".cyan().bold());
     if response.is_empty() {
         println!("{}", "(no response)".dimmed());
     } else {
