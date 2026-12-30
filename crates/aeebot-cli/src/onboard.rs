@@ -13,7 +13,7 @@ use aeebot_core::utils::{get_data_path, get_default_workspace_path};
 /// Run the onboard command.
 pub fn run() -> Result<()> {
     println!();
-    println!("{}", "🦀 Aeebot — Setup".cyan().bold());
+    println!("{}", "🦣 Aeebot — Setup".cyan().bold());
     println!();
 
     let data_dir = get_data_path();

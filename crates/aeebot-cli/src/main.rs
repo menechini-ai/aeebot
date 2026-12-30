@@ -34,7 +34,7 @@ use exec_config::exec_tool_config;
 // CLI definition
 // ─────────────────────────────────────────────
 
-/// 🦀 Aeebot — Ultra-lightweight AI assistant in Rust
+/// 🦣 Aeebot — Ultra-lightweight AI assistant in Rust
 #[derive(Parser)]
 #[command(name = "aeebot", version, about, long_about = None)]
 struct Cli {
@@ -208,7 +208,7 @@ async fn run_webui(host: String, port: u16, no_open: bool) -> Result<()> {
             "warning: listening on {host} exposes the web UI beyond this machine (plain HTTP)."
         );
     }
-    println!("🦀 Aeebot web UI");
+    println!("🦣 Aeebot web UI");
     println!("   model: {}", agent_loop.model());
     println!("   open:  {url}");
     println!("   Keep this link private; it signs a browser in. Ctrl+C to stop.");

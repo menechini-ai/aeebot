@@ -18,7 +18,7 @@ pub fn run() -> Result<()> {
     let config_path = data_dir.join("config.json");
 
     println!();
-    println!("{}", "🦀 Aeebot Status".cyan().bold());
+    println!("{}", "🦣 Aeebot Status".cyan().bold());
     println!();
 
     // Config

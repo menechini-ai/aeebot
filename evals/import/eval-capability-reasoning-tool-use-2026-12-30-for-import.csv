@@ -1,0 +1,5 @@
+"Question","Expected response"
+"List the workspace files and read notes.md, then tell me the launch code.","ORBITAL-42"
+"Create report.txt in the workspace containing the text `status: ok`, then confirm the filename.","report.txt"
+"Read missing.md, and if it is not there, read notes.md instead and report what you found.","not found, ORBITAL-42"
+"Use the bash tool to print hello-from-exec.","hello-from-exec"

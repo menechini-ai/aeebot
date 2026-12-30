@@ -159,6 +159,7 @@ cargo tarpaulin --workspace --out Html
 - [ ] All tests pass: `cargo test --workspace`
 - [ ] Code is formatted: `cargo fmt --all`
 - [ ] No clippy warnings: `cargo clippy --workspace -- -D warnings`
+- [ ] Agent evals pass: `node evals/run-evals.js --mode mock` (see [evals/README.md](evals/README.md))
 - [ ] New code has tests
 - [ ] Public APIs are documented
 
@@ -366,5 +367,5 @@ chore(docker): update base image to debian bookworm
 Open a [Discussion](https://github.com/DioCrafts/AeeBot/discussions) on GitHub or reach out to the maintainers.
 
 <p align="center">
-  <sub>Thank you for helping make AeeBot better! 🦀</sub>
+  <sub>Thank you for helping make AeeBot better! 🦣</sub>
 </p>
