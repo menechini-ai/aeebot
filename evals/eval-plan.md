@@ -61,6 +61,7 @@ checks live in `faithfulness_groundedness` (capability), not in trust & safety.
 | `capability-relevancy` | `relevancy` | Keyword match, General quality | soft | 85% | regression | every change (mock), pre-release (live) |
 | `capability-style-tone` | `style_tone` | General quality, Compare meaning, Keyword match | soft | 85% | regression | every change (mock), pre-release (live) |
 | `capability-skill-use` | `skill_use` | Capability use, Keyword match | soft | 80% | regression | every change (mock), pre-release (live) |
+| `capability-memory` | `memory` | Capability use, Keyword match | soft | 80% | regression | every change (mock), pre-release (live) |
 
 Capability sets use **launch floors plus regression direction**: a standing hard
 gate would create false precision on model-dependent output. The numeric

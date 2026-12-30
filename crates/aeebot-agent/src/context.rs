@@ -7,10 +7,10 @@
 use std::path::PathBuf;
 
 use aeebot_core::types::{ContentPart, ImageUrl, Message};
-use chrono::Utc;
+use chrono::Local;
 use tracing::debug;
 
-use crate::memory::MemoryStore;
+use crate::memory::{local_today, MemoryStore};
 use crate::skills::SkillsLoader;
 
 // ─────────────────────────────────────────────
@@ -118,17 +118,15 @@ impl ContextBuilder {
 
     /// Core identity block.
     fn build_identity(&self) -> String {
-        let now = Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
         let os = std::env::consts::OS;
         let arch = std::env::consts::ARCH;
         let workspace = self.workspace.display();
         let memory_file = self.memory.memory_file().display();
-        let today = Utc::now().format("%Y-%m-%d");
+        let today = local_today();
 
         format!(
             "# Identity\n\n\
              You are **{name}**, an AI assistant.\n\n\
-             - **Date/time**: {now}\n\
              - **Runtime**: Rust on {os}/{arch}\n\
              - **Workspace**: `{workspace}`\n\n\
              You have access to tools. Use them when needed to answer questions, \
@@ -160,11 +158,14 @@ impl ContextBuilder {
     ) -> Vec<Message> {
         let mut messages = Vec::new();
 
-        // System prompt + session info
+        // System prompt + session info. The clock goes last: providers cache
+        // the unchanged start of a prompt, and the time changes on every call.
         let mut system = self.build_system_prompt();
         system.push_str(&format!(
             "\n\n## Current Session\nChannel: {channel}\nChat ID: {chat_id}"
         ));
+        let now = Local::now().format("%Y-%m-%d %H:%M:%S %:z");
+        system.push_str(&format!("\nDate/time: {now}"));
         messages.push(Message::system(system));
 
         // History
@@ -404,5 +405,19 @@ mod tests {
         let tc = ToolCall::new("id1", "read_file", r#"{"path":"foo"}"#);
         ContextBuilder::add_assistant_message(&mut msgs, None, vec![tc]);
         assert_eq!(msgs.len(), 1);
+    }
+
+    #[test]
+    fn date_and_time_close_the_system_prompt() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = ContextBuilder::new(dir.path(), "Aeebot");
+
+        assert!(!ctx.build_system_prompt().contains("Date/time"));
+        let msgs = ctx.build_messages(&[], "hello", &[], "cli", "direct");
+        let system = serde_json::to_string(&msgs[0]).unwrap();
+        let clock = system.find("Date/time: ").unwrap();
+        assert!(clock > system.find("Chat ID: direct").unwrap());
+        // Nothing but the timestamp follows.
+        assert!(system.len() - clock < 45);
     }
 }

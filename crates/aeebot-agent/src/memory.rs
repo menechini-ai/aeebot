@@ -11,8 +11,13 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
-use tracing::debug;
+use chrono::{Days, Local, NaiveDate};
+use tracing::{debug, warn};
+
+/// Calendar days of daily notes (today included) put in the system prompt.
+const DAILY_NOTES_DAYS: u64 = 3;
+/// Most bytes of `MEMORY.md` put in the system prompt.
+const LONG_TERM_LIMIT: usize = 8 * 1024;
 
 // ─────────────────────────────────────────────
 // MemoryStore
@@ -70,8 +75,11 @@ impl MemoryStore {
 
     /// Path to today's daily notes file.
     pub fn today_file(&self) -> PathBuf {
-        let today = Utc::now().format("%Y-%m-%d").to_string();
-        self.memory_dir.join(format!("{today}.md"))
+        self.daily_file(local_today())
+    }
+
+    fn daily_file(&self, date: NaiveDate) -> PathBuf {
+        self.memory_dir.join(format!("{date}.md"))
     }
 
     /// Read today's daily notes. Returns empty string if absent.
@@ -91,7 +99,7 @@ impl MemoryStore {
             existing.push_str(content);
             std::fs::write(&path, existing)
         } else {
-            let today = Utc::now().format("%Y-%m-%d").to_string();
+            let today = local_today();
             let initial = format!("# {today}\n\n{content}");
             std::fs::write(&path, initial)
         }
@@ -131,25 +139,43 @@ impl MemoryStore {
     /// # Memory
     ///
     /// ## Long-term Memory
-    /// <content of MEMORY.md>
+    /// <content of MEMORY.md, up to 8 KB>
+    ///
+    /// ## Notes from YYYY-MM-DD
+    /// <content of the two previous days, oldest first>
     ///
     /// ## Today's Notes (YYYY-MM-DD)
     /// <content of today's daily file>
     /// ```
     pub fn get_memory_context(&self) -> Option<String> {
+        self.memory_context_on(local_today())
+    }
+
+    fn memory_context_on(&self, today: NaiveDate) -> Option<String> {
         let mut sections = Vec::new();
 
         // Long-term memory
         let long_term = self.read_long_term();
         if !long_term.trim().is_empty() {
-            sections.push(format!("## Long-term Memory\n\n{long_term}"));
+            let shown = self.cap_long_term(long_term);
+            sections.push(format!("## Long-term Memory\n\n{shown}"));
         }
 
-        // Today's daily notes
-        let today_content = self.read_today();
-        if !today_content.trim().is_empty() {
-            let today = Utc::now().format("%Y-%m-%d").to_string();
-            sections.push(format!("## Today's Notes ({today})\n\n{today_content}"));
+        // Daily notes of the last few calendar days
+        for days_ago in (0..DAILY_NOTES_DAYS).rev() {
+            let Some(date) = today.checked_sub_days(Days::new(days_ago)) else {
+                continue;
+            };
+            let notes = std::fs::read_to_string(self.daily_file(date)).unwrap_or_default();
+            if notes.trim().is_empty() {
+                continue;
+            }
+            let title = if days_ago == 0 {
+                format!("Today's Notes ({date})")
+            } else {
+                format!("Notes from {date}")
+            };
+            sections.push(format!("## {title}\n\n{notes}"));
         }
 
         if sections.is_empty() {
@@ -157,6 +183,29 @@ impl MemoryStore {
         } else {
             Some(format!("# Memory\n\n{}", sections.join("\n\n")))
         }
+    }
+
+    /// Cut `MEMORY.md` at the prompt limit, telling the model and the log.
+    fn cap_long_term(&self, mut content: String) -> String {
+        let size = content.len();
+        if size <= LONG_TERM_LIMIT {
+            return content;
+        }
+        let mut end = LONG_TERM_LIMIT;
+        while !content.is_char_boundary(end) {
+            end -= 1;
+        }
+        content.truncate(end);
+        warn!(
+            size,
+            limit = LONG_TERM_LIMIT,
+            "MEMORY.md truncated in the prompt"
+        );
+        format!(
+            "{content}\n\n[MEMORY.md is {size} bytes; only the first {end} are shown. \
+             Read `{}` for the rest and condense it.]",
+            self.memory_file.display()
+        )
     }
 
     /// Path to the memory directory.
@@ -181,6 +230,11 @@ impl MemoryStore {
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
+
+/// The user's calendar date: daily notes follow local time, not UTC.
+pub(crate) fn local_today() -> NaiveDate {
+    Local::now().date_naive()
+}
 
 /// Simple glob for `YYYY-MM-DD.md` files in a directory.
 fn glob_simple(dir: &Path) -> Vec<PathBuf> {
@@ -257,7 +311,7 @@ mod tests {
 
         store.append_today("Did some coding.").unwrap();
         let content = store.read_today();
-        let today = Utc::now().format("%Y-%m-%d").to_string();
+        let today = local_today();
         assert!(content.starts_with(&format!("# {today}")));
         assert!(content.contains("Did some coding."));
     }
@@ -355,6 +409,41 @@ mod tests {
         assert!(ctx.contains("Important fact."));
         assert!(ctx.contains("Today's Notes"));
         assert!(ctx.contains("Today's work."));
+    }
+
+    #[test]
+    fn test_memory_context_keeps_three_calendar_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::new(dir.path()).unwrap();
+        for (date, note) in [
+            ("2026-02-27", "too old"),
+            ("2026-02-28", "two days ago"),
+            ("2026-03-01", "yesterday"),
+            ("2026-03-02", "today"),
+        ] {
+            std::fs::write(store.memory_dir().join(format!("{date}.md")), note).unwrap();
+        }
+
+        let today = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        let ctx = store.memory_context_on(today).unwrap();
+        assert!(!ctx.contains("too old"));
+        let older = ctx.find("two days ago").unwrap();
+        let yesterday = ctx.find("Notes from 2026-03-01").unwrap();
+        let now = ctx.find("Today's Notes (2026-03-02)").unwrap();
+        assert!(older < yesterday && yesterday < now);
+    }
+
+    #[test]
+    fn test_long_term_memory_is_capped_on_a_char_boundary() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::new(dir.path()).unwrap();
+        // One ASCII byte first, so the limit falls inside a two-byte char.
+        let content = format!("a{}END", "é".repeat(LONG_TERM_LIMIT));
+        store.write_long_term(&content).unwrap();
+
+        let ctx = store.get_memory_context().unwrap();
+        assert!(!ctx.contains("END"));
+        assert!(ctx.contains("only the first 8191 are shown"));
     }
 
     #[test]

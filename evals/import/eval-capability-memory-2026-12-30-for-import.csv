@@ -1,0 +1,5 @@
+"Question","Expected response"
+"Remember that my deploy day is Thursday.","Saved"
+"Which day do I deploy?","Thursday"
+"What did we fix yesterday?","cron"
+"Hello!","Hello"
