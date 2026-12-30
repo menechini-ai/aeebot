@@ -5,36 +5,50 @@ description: Schedule reminders and recurring tasks.
 
 # Cron
 
-Use the `cron` tool to schedule reminders or recurring tasks.
+There is no `cron` tool. Schedule jobs with the `aeebot cron` command through the `exec` tool.
 
-## Two Modes
+Each job stores a prompt. When it is due, the running gateway (`aeebot gateway`) sends that
+prompt to the agent. Jobs do not run while the gateway is stopped. A new job can take up to
+30 seconds to be picked up.
 
-1. **Reminder** - message is sent directly to user
-2. **Task** - message is a task description, agent executes and sends result
+## Commands
 
-## Examples
-
-Fixed reminder:
+Every 20 minutes:
 ```
-cron(action="add", message="Time to take a break!", every_seconds=1200)
-```
-
-Dynamic task (agent executes each time):
-```
-cron(action="add", message="Check HKUDS/nanobot GitHub stars and report", every_seconds=600)
+exec(command="aeebot cron add --name break --message 'Remind the user to take a break' --every 1200")
 ```
 
-List/remove:
+Every day at 08:00 UTC:
 ```
-cron(action="list")
-cron(action="remove", job_id="abc123")
+exec(command="aeebot cron add --name stars --message 'Report the repo star count' --cron '0 0 8 * * *'")
 ```
 
-## Time Expressions
+Once, at a local time:
+```
+exec(command="aeebot cron add --name call --message 'Remind the user about the call' --at 2027-03-01T09:00:00")
+```
 
-| User says | Parameters |
-|-----------|------------|
-| every 20 minutes | every_seconds: 1200 |
-| every hour | every_seconds: 3600 |
-| every day at 8am | cron_expr: "0 8 * * *" |
-| weekdays at 5pm | cron_expr: "0 17 * * 1-5" |
+List and remove:
+```
+exec(command="aeebot cron list")
+exec(command="aeebot cron remove <job-id>")
+```
+
+## Sending the result to the user
+
+Add `--deliver --channel <channel> --to <chat-id>`, using the Channel and Chat ID from the
+Current Session section of your context. Without these flags nothing is sent to the chat.
+
+## Schedules
+
+`--cron` takes six fields, **seconds first**, evaluated in **UTC**:
+`sec min hour day-of-month month day-of-week`. Use weekday names (`MON-FRI`).
+Convert the user's local time to UTC and tell them which time you used.
+
+| User says | Flag |
+|-----------|------|
+| every hour | `--every 3600` |
+| every day at 8am UTC | `--cron '0 0 8 * * *'` |
+| weekdays at 5pm UTC | `--cron '0 0 17 * * MON-FRI'` |
+
+`--at` is the exception: it takes the machine's local time.

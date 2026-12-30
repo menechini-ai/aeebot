@@ -6,6 +6,8 @@ metadata: {"aeebot":{"emoji":"🧵","os":["darwin","linux"],"requires":{"bins":[
 
 # tmux Skill
 
+`{baseDir}` below means the folder that contains this `SKILL.md`.
+
 Use tmux only when you need an interactive TTY. Prefer exec background mode for long-running, non-interactive tasks.
 
 ## Quickstart (isolated socket, exec tool)

@@ -62,7 +62,7 @@ pub async fn run(
         debug!(session = session_id, input = trimmed, "processing input");
         helpers::print_thinking();
 
-        match agent.process_direct(trimmed).await {
+        match agent.process_direct_in_session(session_id, trimmed).await {
             Ok(response) => {
                 helpers::clear_thinking();
                 helpers::print_response(&response, render_markdown);

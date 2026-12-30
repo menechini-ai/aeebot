@@ -346,7 +346,8 @@ fn parse_nanobot_metadata(raw: &str) -> (bool, SkillRequires) {
         Err(_) => return (false, SkillRequires::default()),
     };
 
-    let nanobot = match value.get("nanobot") {
+    // `aeebot` is our key; `nanobot` is kept for skills written for the original.
+    let nanobot = match value.get("aeebot").or_else(|| value.get("nanobot")) {
         Some(n) => n,
         None => return (false, SkillRequires::default()),
     };
@@ -494,6 +495,14 @@ mod tests {
     }
 
     // ────────────── Nanobot metadata ──────────────
+
+    #[test]
+    fn metadata_accepts_aeebot_key() {
+        let json = r#"{"aeebot":{"requires":{"bins":["tmux"]},"always":true}}"#;
+        let (always, req) = parse_nanobot_metadata(json);
+        assert!(always);
+        assert_eq!(req.bins, vec!["tmux"]);
+    }
 
     #[test]
     fn parse_nanobot_metadata_with_requires() {

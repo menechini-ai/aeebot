@@ -46,7 +46,7 @@ pub enum CronCommands {
         #[arg(short, long)]
         every: Option<u64>,
 
-        /// Cron expression, e.g. "0 9 * * *" (cron schedule)
+        /// Cron expression in UTC, seconds first, e.g. "0 0 9 * * *"
         #[arg(short, long)]
         cron: Option<String>,
 
