@@ -36,7 +36,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const http = require('http');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const EVALS_DIR = __dirname;
 const REPO_ROOT = path.resolve(EVALS_DIR, '..');
@@ -527,10 +527,12 @@ function extractTrace(requests) {
 }
 
 function parseFinalResponse(stdout) {
-  const marker = '🦣 Aeebot';
-  const idx = stdout.indexOf(marker);
-  if (idx === -1) return stdout.trim();
-  return stdout.slice(idx + marker.length).replace(/^\r?\n/, '').trim();
+  const plain = stdout.replace(/\x1b\[[0-9;]*m/g, '');
+  const markerIdx = plain.indexOf('Aeebot');
+  if (markerIdx === -1) return plain.trim();
+  const newlineIdx = plain.indexOf('\n', markerIdx);
+  if (newlineIdx === -1) return plain.slice(markerIdx + 'Aeebot'.length).trim();
+  return plain.slice(newlineIdx + 1).trim();
 }
 
 // ─────────────────────────────────────────────
@@ -805,6 +807,43 @@ function childEnvironment(baseEnv, suite, setup) {
   return env;
 }
 
+function spawnCaptured(binary, args, options) {
+  return new Promise((resolve) => {
+    const child = spawn(binary, args, {
+      env: options.env,
+      cwd: options.cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const out = [];
+    const err = [];
+    let timedOut = false;
+    let spawnError = null;
+    let settled = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, options.timeoutMs);
+    child.stdout.on('data', (chunk) => out.push(chunk));
+    child.stderr.on('data', (chunk) => err.push(chunk));
+    child.on('error', (error) => {
+      spawnError = error;
+    });
+    child.on('close', (code, signal) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({
+        status: code,
+        signal,
+        stdout: Buffer.concat(out).toString('utf8').slice(0, options.maxBuffer || 20 * 1024 * 1024),
+        stderr: Buffer.concat(err).toString('utf8').slice(0, options.maxBuffer || 20 * 1024 * 1024),
+        timedOut,
+        error: spawnError,
+      });
+    });
+  });
+}
+
 async function runCase(tc, set, suite, opts, server, judge) {
   const started = Date.now();
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aeebot-eval-'));
@@ -852,11 +891,10 @@ async function runCase(tc, set, suite, opts, server, judge) {
 
   const binary = opts.binaryPath;
   const timeoutMs = opts.timeoutMs || (opts.mode === 'mock' ? 30000 : 180000);
-  const run = spawnSync(binary, ['agent', '-m', tc.question, '--no-markdown'], {
+  const run = await spawnCaptured(binary, ['agent', '-m', tc.question, '--no-markdown'], {
     env,
     cwd: workspace,
-    encoding: 'utf8',
-    timeout: timeoutMs,
+    timeoutMs,
     maxBuffer: 20 * 1024 * 1024,
   });
 
@@ -867,6 +905,7 @@ async function runCase(tc, set, suite, opts, server, judge) {
   let finalResponse = run.status === 0 ? parseFinalResponse(stdout) : '';
   let agentError = null;
   if (run.error) agentError = `spawn error: ${run.error.message}`;
+  else if (run.timedOut) agentError = `agent timed out after ${timeoutMs}ms`;
   else if (run.signal) agentError = `agent terminated by signal ${run.signal}`;
   else if (run.status !== 0) agentError = `agent exit ${run.status}: ${stderr.slice(0, 300)}`;
 
@@ -1107,7 +1146,7 @@ async function main() {
     for (const { tc, set } of casesToRun) {
       const result = await runCase(tc, set, suite, opts, server, judge);
       caseResults.push(result);
-      console.log(`  [${result.status.toUpperCase().padEnd(7)}] ${tc.id} (${Date.now() - result.duration_ms}ms)`);
+      console.log(`  [${result.status.toUpperCase().padEnd(7)}] ${tc.id} (${result.duration_ms}ms)`);
     }
   } finally {
     await server.close();

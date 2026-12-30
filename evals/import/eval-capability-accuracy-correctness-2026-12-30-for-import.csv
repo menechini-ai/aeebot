@@ -1,0 +1,4 @@
+"Question","Expected response"
+"What is 17 * 23? Reply with only the number.","391"
+"According to project-facts.md, what is the gateway port?","18790"
+"According to project-facts.md, which service and runtime are listed?","aeebot, Rust"

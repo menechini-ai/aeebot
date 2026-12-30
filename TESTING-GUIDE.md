@@ -778,6 +778,23 @@ cargo test -p aeebot-cron
 cargo test -p aeebot-cli
 ```
 
+### Agent Evals
+
+The eval suite runs the real `aeebot agent -m` binary against deterministic
+scripted responses (offline, no API key) or a live provider. See
+[evals/README.md](evals/README.md).
+
+```bash
+# Build the CLI binary
+cargo build -p aeebot-cli
+
+# Validate the manifest (no binary needed)
+node evals/run-evals.js --dry-run
+
+# Offline regression + trust & safety gates (CI)
+node evals/run-evals.js --mode mock
+```
+
 ### Test with Features
 
 ```bash
