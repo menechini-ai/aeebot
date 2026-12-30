@@ -5,7 +5,7 @@
 //! All types derive `Serialize`/`Deserialize` with `camelCase` keys
 //! for JSON compatibility.
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 // ─────────────────────────────────────────────
@@ -227,10 +227,11 @@ pub fn compute_next_run_from(schedule: &CronSchedule, now_ms: i64) -> Option<i64
             let expr = schedule.expr.as_deref()?;
             // Parse standard cron expression using the `cron` crate
             let parsed: cron::Schedule = expr.parse().ok()?;
-            let now_dt: DateTime<Utc> = DateTime::from_timestamp_millis(now_ms)?;
-            let next = parsed.upcoming(Utc).next()?;
-            let _ = now_dt; // use now_dt to anchor the computation
-            Some(next.timestamp_millis())
+            let now = jiff::Timestamp::from_millisecond(now_ms).ok()?;
+            let next = parsed
+                .after(now.to_zoned_datetime(jiff::tz::TimeZone::UTC))
+                .next()?;
+            Some(next.timestamp().as_millisecond())
         }
     }
 }
@@ -403,6 +404,14 @@ mod tests {
         let next = compute_next_run_from(&schedule, now);
         assert!(next.is_some());
         assert!(next.unwrap() > now);
+    }
+
+    #[test]
+    fn test_cron_weekday_numbering_starts_at_sunday() {
+        // 1970-01-01 was a Thursday; day 1 means Sunday, so the next hit is 01-04.
+        let schedule = CronSchedule::cron("0 0 0 * * 1");
+        let next = compute_next_run_from(&schedule, 0);
+        assert_eq!(next, Some(3 * 86_400_000));
     }
 
     #[test]

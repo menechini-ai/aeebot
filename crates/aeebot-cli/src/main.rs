@@ -114,6 +114,9 @@ enum Commands {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Some channel features pull in a second TLS backend; with two compiled
+    // in, rustls cannot pick one by itself and panics on first use.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let cli = Cli::parse();
 
     match cli.command {

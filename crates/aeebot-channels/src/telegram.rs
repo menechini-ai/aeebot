@@ -12,7 +12,6 @@
 //! - Message splitting for >4096 char responses
 
 use std::future::Future;
-use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
