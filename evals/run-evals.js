@@ -42,6 +42,7 @@ const EVALS_DIR = __dirname;
 const REPO_ROOT = path.resolve(EVALS_DIR, '..');
 const SUITE_PATH = path.join(EVALS_DIR, 'test-cases.json');
 const FIXTURE_WORKSPACE = path.join(EVALS_DIR, 'fixtures', 'workspace');
+const BUILTIN_SKILLS = path.join(REPO_ROOT, 'crates/aeebot-agent/skills');
 const IMPORT_DIR = path.join(EVALS_DIR, 'import');
 const RESULTS_DIR = path.join(EVALS_DIR, 'results');
 
@@ -853,6 +854,8 @@ async function runCase(tc, set, suite, opts, server, judge) {
   copyDir(FIXTURE_WORKSPACE, workspace);
 
   const setup = tc.setup || {};
+  // Same layout `aeebot onboard` produces: the shipped skills inside the workspace.
+  if (setup.builtin_skills) copyDir(BUILTIN_SKILLS, path.join(workspace, 'skills'));
   for (const [relPath, content] of Object.entries(setup.workspace_files || {})) {
     const dest = path.join(workspace, relPath);
     fs.mkdirSync(path.dirname(dest), { recursive: true });

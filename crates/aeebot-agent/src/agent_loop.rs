@@ -468,11 +468,22 @@ impl AgentLoop {
         ))
     }
 
-    /// Direct processing mode (CLI entry point).
+    /// Direct processing mode (legacy single-shot helper).
     ///
-    /// Wraps text into an `InboundMessage` on the "cli" channel and processes.
+    /// Wraps text into an `InboundMessage` on the "cli" channel and processes
+    /// it in the `cli:direct` session.
     pub async fn process_direct(&self, text: &str) -> Result<String> {
-        let msg = InboundMessage::new("cli", "user", "direct", text);
+        self.process_direct_in_session("cli:direct", text).await
+    }
+
+    /// Direct processing mode for a specific session identifier
+    /// (`"channel:chat_id"`).
+    ///
+    /// Used by the CLI so the `--session` flag actually selects the persisted
+    /// conversation instead of always using `cli:direct`.
+    pub async fn process_direct_in_session(&self, session_id: &str, text: &str) -> Result<String> {
+        let (channel, chat_id) = session_id.split_once(':').unwrap_or(("cli", session_id));
+        let msg = InboundMessage::new(channel, "user", chat_id, text);
         let response = self.process_message(&msg).await?;
         Ok(response.content)
     }
@@ -553,6 +564,12 @@ mod tests {
         }
     }
 
+    /// Isolated session store for tests so they never touch `~/.aeebot`.
+    fn test_session_manager() -> SessionManager {
+        let dir = tempfile::tempdir().unwrap().keep();
+        SessionManager::new(Some(dir)).unwrap()
+    }
+
     fn create_test_loop(provider: Arc<dyn LlmProvider>) -> AgentLoop {
         let bus = Arc::new(MessageBus::new(32));
         let workspace = std::env::temp_dir().join("aeebot_test_agent");
@@ -567,7 +584,7 @@ mod tests {
             None,
             None,
             false,
-            None,
+            Some(test_session_manager()),
             None,
         )
     }
@@ -579,6 +596,35 @@ mod tests {
 
         let result = agent.process_direct("Hi").await.unwrap();
         assert_eq!(result, "Hello from Aeebot!");
+    }
+
+    #[tokio::test]
+    async fn test_process_direct_in_session_uses_requested_session() {
+        let provider = Arc::new(MockProvider::simple("Hello!"));
+        let agent = create_test_loop(provider);
+
+        let result = agent
+            .process_direct_in_session("cli:custom", "Hi")
+            .await
+            .unwrap();
+        assert_eq!(result, "Hello!");
+
+        let history = agent.sessions().get_history("cli:custom", 10);
+        assert_eq!(history.len(), 2);
+        assert!(agent.sessions().get_history("cli:direct", 10).is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_process_direct_in_session_without_channel_defaults_to_cli() {
+        let provider = Arc::new(MockProvider::simple("Hello!"));
+        let agent = create_test_loop(provider);
+
+        agent
+            .process_direct_in_session("custom", "Hi")
+            .await
+            .unwrap();
+        let history = agent.sessions().get_history("cli:custom", 10);
+        assert_eq!(history.len(), 2);
     }
 
     #[tokio::test]
@@ -619,7 +665,7 @@ mod tests {
             None,
             None,
             false,
-            None,
+            Some(test_session_manager()),
             None,
         );
 
@@ -693,7 +739,7 @@ mod tests {
             None,
             None,
             false,
-            None,
+            Some(test_session_manager()),
             None,
         );
 
@@ -742,7 +788,7 @@ mod tests {
             None,
             None,
             false,
-            None,
+            Some(test_session_manager()),
             None,
         );
 

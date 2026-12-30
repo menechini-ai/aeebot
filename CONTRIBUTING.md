@@ -32,7 +32,7 @@ instructions for contributing.
 
 ### Prerequisites
 
-- **Rust** ≥ 1.84 (install via [rustup](https://rustup.rs/))
+- **Rust** ≥ 1.89, or ≥ 1.96 with `telegram` (install via [rustup](https://rustup.rs/))
 - **Node.js** ≥ 20 (only for WhatsApp bridge development)
 - **cargo-watch** (optional, for live reload): `cargo install cargo-watch`
 
@@ -291,7 +291,7 @@ your_channel = ["dep:your-channel-sdk"]
 
 Skills are Markdown files in `crates/aeebot-agent/skills/`.
 
-1. Create `crates/aeebot-agent/skills/your-skill.md`:
+1. Create `crates/aeebot-agent/skills/your-skill/SKILL.md`:
 
 ```markdown
 ---
@@ -316,8 +316,12 @@ Instructions for the agent on how to use this skill.
 3. Step three
 ```
 
-2. The skill is automatically loaded by the agent at startup
-3. Test by asking the agent something that should trigger the skill
+2. Add each of its files to `BUILTIN_SKILLS` in `crates/aeebot-cli/src/onboard.rs`, so
+   `aeebot onboard` installs it in the workspace
+3. To require programs or env vars, add
+   `metadata: {"aeebot":{"requires":{"bins":["x"],"env":["Y"]}}}` to the frontmatter
+4. Add two cases to the `capability-skill-use` set in `evals/test-cases.json`: one task
+   that must read the skill and one that must not
 
 ---
 

@@ -171,7 +171,7 @@ async fn run_agent(
             // Single-shot mode
             info!(session = %session_id, "processing single message");
             let response = agent_loop
-                .process_direct(&msg)
+                .process_direct_in_session(&session_id, &msg)
                 .await
                 .context("agent processing failed")?;
             helpers::print_response(&response, render_markdown);

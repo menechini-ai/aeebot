@@ -22,6 +22,9 @@ use aeebot_core::bus::types::OutboundMessage;
 
 use crate::types::{compute_next_run_from, CronJob, CronStore, JobStatus, ScheduleKind};
 
+/// Longest sleep between checks for jobs added by another process.
+const STORE_POLL: std::time::Duration = std::time::Duration::from_secs(30);
+
 // ─────────────────────────────────────────────
 // Job callback type
 // ─────────────────────────────────────────────
@@ -102,12 +105,20 @@ impl CronService {
 
         let mut store = self.store.lock().await;
         *store = loaded;
-        info!(
+        debug!(
             path = %self.store_path.display(),
             jobs = store.jobs.len(),
             "loaded cron store"
         );
         Ok(())
+    }
+
+    /// Re-read the store so changes made by another process (the CLI) are
+    /// neither missed nor overwritten by the next save.
+    async fn reload(&self) {
+        if let Err(e) = self.load().await {
+            warn!(error = %e, "failed to reload cron store, keeping jobs in memory");
+        }
     }
 
     /// Save the store to disk.
@@ -135,6 +146,7 @@ impl CronService {
         job.state.next_run_at_ms = compute_next_run_from(&job.schedule, now_ms);
 
         let id = job.id.clone();
+        self.reload().await;
         {
             let mut store = self.store.lock().await;
             store.add(job);
@@ -147,6 +159,7 @@ impl CronService {
 
     /// Remove a job by ID.
     pub async fn remove_job(&self, id: &str) -> anyhow::Result<bool> {
+        self.reload().await;
         let removed = {
             let mut store = self.store.lock().await;
             store.remove(id)
@@ -161,6 +174,7 @@ impl CronService {
 
     /// Enable or disable a job.
     pub async fn set_enabled(&self, id: &str, enabled: bool) -> anyhow::Result<bool> {
+        self.reload().await;
         let found = {
             let mut store = self.store.lock().await;
             if let Some(job) = store.find_mut(id) {
@@ -222,10 +236,10 @@ impl CronService {
 
             let sleep_duration = if let Some(ms) = sleep_ms {
                 let delay = (ms - Utc::now().timestamp_millis()).max(0) as u64;
-                std::time::Duration::from_millis(delay)
+                std::time::Duration::from_millis(delay).min(STORE_POLL)
             } else {
-                // No scheduled jobs — sleep a long time, rearm will wake us
-                std::time::Duration::from_secs(3600)
+                // No scheduled jobs — only look for externally added ones
+                STORE_POLL
             };
 
             debug!(
@@ -235,7 +249,8 @@ impl CronService {
 
             tokio::select! {
                 _ = tokio::time::sleep(sleep_duration) => {
-                    // Timer fired — execute due jobs
+                    // Timer fired — pick up external changes, then run due jobs
+                    self.reload().await;
                     self.execute_due_jobs().await;
                 }
                 _ = self.rearm.notified() => {
@@ -314,7 +329,8 @@ impl CronService {
             }
         };
 
-        // Update job state
+        // Update job state (the callback may be slow: reload first)
+        self.reload().await;
         let now_ms = Utc::now().timestamp_millis();
         let mut should_delete = false;
 
@@ -419,6 +435,26 @@ mod tests {
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].id, id);
         assert_eq!(jobs[0].name, "test");
+    }
+
+    #[tokio::test]
+    async fn jobs_added_by_another_process_are_kept() {
+        let dir = TempDir::new().unwrap();
+        let gateway = make_service(&dir);
+        let cli = make_service(&dir);
+        let job = |name| CronJob::new(name, CronSchedule::every(60_000), CronPayload::default());
+
+        let first = gateway.add_job(job("first")).await.unwrap();
+        cli.load().await.unwrap();
+        cli.add_job(job("external")).await.unwrap();
+
+        // Any later write from the long-running service must keep the new job.
+        gateway.execute_job(&first).await;
+        gateway.save().await.unwrap();
+
+        let reader = make_service(&dir);
+        reader.load().await.unwrap();
+        assert_eq!(reader.list_jobs().await.len(), 2);
     }
 
     #[tokio::test]

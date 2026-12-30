@@ -53,17 +53,8 @@ pub fn run() -> Result<()> {
     create_template(&workspace.join("HEARTBEAT.md"), HEARTBEAT_TEMPLATE)?;
     create_template(&memory_dir.join("MEMORY.md"), MEMORY_TEMPLATE)?;
 
-    // 5. Create skills directory with skill-creator
-    let skills_dir = workspace.join("skills");
-    std::fs::create_dir_all(&skills_dir)?;
-    let sc_dir = skills_dir.join("skill-creator");
-    if !sc_dir.exists() {
-        std::fs::create_dir_all(&sc_dir)?;
-        std::fs::write(sc_dir.join("SKILL.md"), SKILL_CREATOR_TEMPLATE)?;
-        println!("  {} created skill: skill-creator", "✓".green());
-    } else {
-        println!("  {} skill-creator already exists", "✓".green());
-    }
+    // 5. Install the built-in skills into the workspace
+    install_skills(&workspace.join("skills"))?;
 
     // 6. Create sessions + history directories
     let sessions_dir = data_dir.join("sessions");
@@ -159,8 +150,63 @@ Aeebot persists important information here automatically.
 You can also edit this file directly.
 "#;
 
-const SKILL_CREATOR_TEMPLATE: &str =
-    include_str!("../../aeebot-agent/skills/skill-creator/SKILL.md");
+/// Built-in skills: path under `skills/` and file content.
+const BUILTIN_SKILLS: &[(&str, &str)] = &[
+    (
+        "cron/SKILL.md",
+        include_str!("../../aeebot-agent/skills/cron/SKILL.md"),
+    ),
+    (
+        "github/SKILL.md",
+        include_str!("../../aeebot-agent/skills/github/SKILL.md"),
+    ),
+    (
+        "skill-creator/SKILL.md",
+        include_str!("../../aeebot-agent/skills/skill-creator/SKILL.md"),
+    ),
+    (
+        "summarize/SKILL.md",
+        include_str!("../../aeebot-agent/skills/summarize/SKILL.md"),
+    ),
+    (
+        "tmux/SKILL.md",
+        include_str!("../../aeebot-agent/skills/tmux/SKILL.md"),
+    ),
+    (
+        "tmux/scripts/find-sessions.sh",
+        include_str!("../../aeebot-agent/skills/tmux/scripts/find-sessions.sh"),
+    ),
+    (
+        "tmux/scripts/wait-for-text.sh",
+        include_str!("../../aeebot-agent/skills/tmux/scripts/wait-for-text.sh"),
+    ),
+    (
+        "weather/SKILL.md",
+        include_str!("../../aeebot-agent/skills/weather/SKILL.md"),
+    ),
+];
+
+/// Write the built-in skill files that are missing. Existing files are kept.
+fn install_skills(skills_dir: &std::path::Path) -> Result<()> {
+    for (relative, content) in BUILTIN_SKILLS {
+        let path = skills_dir.join(relative);
+        if path.exists() {
+            println!("  {} skill file {} already exists", "✓".green(), relative);
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, content)?;
+        #[cfg(unix)]
+        if relative.ends_with(".sh") {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+        }
+        println!("  {} created skill file {}", "✓".green(), relative);
+    }
+    Ok(())
+}
 
 // ─────────────────────────────────────────────
 // Tests
@@ -186,6 +232,20 @@ mod tests {
         create_template(&path, "new content").unwrap();
         // Should NOT overwrite
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
+    }
+
+    #[test]
+    fn install_skills_writes_all_and_keeps_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        install_skills(dir.path()).unwrap();
+        for (relative, _) in BUILTIN_SKILLS {
+            assert!(dir.path().join(relative).is_file(), "{relative}");
+        }
+
+        let edited = dir.path().join("cron/SKILL.md");
+        std::fs::write(&edited, "mine").unwrap();
+        install_skills(dir.path()).unwrap();
+        assert_eq!(std::fs::read_to_string(&edited).unwrap(), "mine");
     }
 
     #[test]

@@ -62,7 +62,7 @@ aeebot/
 
 ## 2. Prerequisites
 
-- **Rust** ≥ 1.84 (edition 2021, resolver v2)
+- **Rust** ≥ 1.89, or ≥ 1.96 with `telegram` (edition 2021, resolver v2)
 - **Node.js** 20 (only for WhatsApp bridge)
 - **Git** (runtime dependency for some agent tools)
 - **tmux** (optional, for the tmux skill)
@@ -480,7 +480,8 @@ aeebot cron list --all
 aeebot cron add --name "check-stars" --message "Check GitHub stars" --every 600
 
 # Add cron-expression job
-aeebot cron add --name "morning-brief" --message "Daily summary" --cron "0 9 * * *"
+# (six fields, seconds first, evaluated in UTC)
+aeebot cron add --name "morning-brief" --message "Daily summary" --cron "0 0 9 * * *"
 
 # Add one-time job at a specific time
 aeebot cron add --name "reminder" --message "Call dentist" --at "2026-03-01T09:00:00"
@@ -584,7 +585,7 @@ Skills are Markdown instruction files loaded by the agent. They are bundled in `
 |-------|-------------|
 | **skill-creator** | Meta-skill: guides the agent on how to create new skills |
 | **weather** | Get weather via `wttr.in` (no API key, uses `curl`) |
-| **cron** | Schedule reminders and recurring tasks via the `cron` tool |
+| **cron** | Schedule reminders and recurring tasks with `aeebot cron` through `exec` |
 | **tmux** | Remote-control tmux sessions for interactive CLIs |
 | **github** | Interact with GitHub via the `gh` CLI |
 | **summarize** | Summarize URLs, articles, YouTube videos via `summarize.sh` |
@@ -599,7 +600,8 @@ skill-name/
 └── assets/           # Optional — templates, configs
 ```
 
-Skills are also created in the user's workspace at `~/.aeebot/workspace/skills/`.
+The agent loads skills from `~/.aeebot/workspace/skills/`. `aeebot onboard` installs the
+bundled ones there and keeps existing files; run it again after upgrading.
 
 ---
 
@@ -679,7 +681,7 @@ You can also edit this file directly.
 ### Multi-stage build (3 stages)
 
 ```
-Stage 1 (builder):        rust:1.84-bookworm        — compiles Rust binary with all features
+Stage 1 (builder):        rust:1-bookworm           — compiles Rust binary with all features
 Stage 2 (bridge-builder): node:20-bookworm-slim      — compiles TypeScript WhatsApp bridge
 Stage 3 (runtime):        debian:bookworm-slim       — minimal runtime with Node.js 20 for bridge sidecar
 ```
