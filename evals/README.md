@@ -54,9 +54,11 @@ Node.js ≥ 20 is required (stdlib only — nothing to `npm install`).
 
 ## Coverage
 
-9 eval sets · 26 cases.
+10 eval sets · 38 cases.
 
 **Capability (soft targets, regression class):**
+- `capability-skill-use` — reads the matching built-in skill when the task needs it,
+  and none when it does not (in mock mode this only proves each skill is readable)
 - `capability-reasoning-tool-use` — multi-step tool selection, write side effects,
   error recovery after a missing file, alias resolution (`bash` → `exec`)
 - `capability-accuracy-correctness` — exact arithmetic and workspace facts
