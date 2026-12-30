@@ -1,0 +1,42 @@
+[package]
+name = "aeebot-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "CLI binary for Aeebot"
+
+[[bin]]
+name = "aeebot"
+path = "src/main.rs"
+
+[features]
+default = []
+telegram = ["aeebot-channels/telegram"]
+discord = ["aeebot-channels/discord"]
+whatsapp = ["aeebot-channels/whatsapp"]
+slack = ["aeebot-channels/slack"]
+email = ["aeebot-channels/email"]
+
+[dependencies]
+aeebot-core = { workspace = true }
+aeebot-agent = { workspace = true }
+aeebot-providers = { workspace = true }
+aeebot-channels = { workspace = true }
+aeebot-cron = { workspace = true }
+aeebot-web = { workspace = true }
+
+tokio = { workspace = true }
+clap = { workspace = true }
+rustyline = { workspace = true }
+colored = { workspace = true }
+dirs-next = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+cron = "0.15"
+
+[dev-dependencies]
+tempfile = "3"
