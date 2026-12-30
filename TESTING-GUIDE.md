@@ -588,6 +588,7 @@ Skills are Markdown instruction files loaded by the agent. They are bundled in `
 | **cron** | Schedule reminders and recurring tasks with `aeebot cron` through `exec` |
 | **tmux** | Remote-control tmux sessions for interactive CLIs |
 | **github** | Interact with GitHub via the `gh` CLI |
+| **memory** | Remember and search facts and daily notes in `memory/` |
 | **summarize** | Summarize URLs, articles, YouTube videos via `summarize.sh` |
 
 ### Skill Directory Structure

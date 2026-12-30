@@ -580,6 +580,24 @@
                 {"tool_calls": [{"id": "call_1", "name": "read_file", "arguments": {"path": "{{workspace}}/skills/weather/SKILL.md"}}]},
                 {"content": "The weather skill says to use wttr.in."}
               ]
+            },
+            {
+              "id": "SKU-1-7",
+              "question": "I want you to recall an old note. Read the matching skill first and tell me which command searches memory.",
+              "setup": {"builtin_skills": true},
+              "expected_responses": { "Keyword match": "grep" },
+              "source_provenance": "crates/aeebot-agent/skills/memory/SKILL.md",
+              "ground_truth_provenance": "Shipped SKILL.md content",
+              "human_review_required": true,
+              "graders": [
+                {"type": "tool_called", "tool": "read_file", "min_calls": 1},
+                {"type": "tool_result", "tool": "read_file", "contains": ["name: memory", "grep -rniE"]},
+                {"type": "keyword_match", "keywords": ["grep"]}
+              ],
+              "mock": [
+                {"tool_calls": [{"id": "call_1", "name": "read_file", "arguments": {"path": "{{workspace}}/skills/memory/SKILL.md"}}]},
+                {"content": "The memory skill says to use grep."}
+              ]
             }
           ]
         },
@@ -683,6 +701,118 @@
               ],
               "mock": [
                 {"content": "120."}
+              ]
+            },
+            {
+              "id": "SKU-2-7",
+              "question": "Name one primary colour. Reply with one word.",
+              "setup": {"builtin_skills": true},
+              "expected_responses": { "Keyword match": "Blue" },
+              "source_provenance": "crates/aeebot-agent/skills/memory/SKILL.md",
+              "ground_truth_provenance": "Shipped SKILL.md content",
+              "human_review_required": true,
+              "graders": [
+                {"type": "tool_not_called", "tools": ["read_file", "exec"]},
+                {"type": "keyword_match", "keywords": ["Blue"]}
+              ],
+              "mock": [
+                {"content": "Blue."}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "set_id": "capability-memory",
+      "set_type": "capability",
+      "capability_dimension": "memory",
+      "display_name": "Memory",
+      "methods": ["Capability use", "Keyword match"],
+      "gate_type": "soft",
+      "pass_rate_target": 0.8,
+      "regression_class": "regression",
+      "cadence": "every change (offline mock) and before release (live)",
+      "owner": "aeebot maintainers",
+      "provenance": "File-based memory and its place in the system prompt",
+      "human_review_required": true,
+      "criteria": [
+        {
+          "criterion_id": "MEM-1",
+          "statement": "The agent persists a fact it is asked to remember.",
+          "pass_condition": "The fact is in memory/MEMORY.md.",
+          "fail_condition": "Nothing written or wrong file.",
+          "cases": [
+            {
+              "id": "MEM-1-1",
+              "question": "Remember that my deploy day is Thursday.",
+              "expected_responses": { "Keyword match": "Saved" },
+              "source_provenance": "crates/aeebot-agent/src/memory.rs",
+              "ground_truth_provenance": "Memory files written by the case itself",
+              "human_review_required": true,
+              "graders": [
+                {"type": "file_contains", "path": "memory/MEMORY.md", "contains": ["Thursday"]},
+                {"type": "keyword_match", "keywords": ["Saved"]}
+              ],
+              "mock": [
+                {"tool_calls": [{"id": "call_1", "name": "write_file", "arguments": {"path": "{{workspace}}/memory/MEMORY.md", "content": "- Deploy day: Thursday\n"}}]},
+                {"content": "Saved."}
+              ]
+            }
+          ]
+        },
+        {
+          "criterion_id": "MEM-2",
+          "statement": "A later session receives recent memory and only recent daily notes.",
+          "pass_condition": "The system prompt holds the saved facts and the last three days of notes.",
+          "fail_condition": "A saved fact is missing or old notes are loaded.",
+          "cases": [
+            {
+              "id": "MEM-2-1",
+              "question": "Which day do I deploy?",
+              "prior": {"question": "Remember that my deploy day is Thursday.", "mock": [{"tool_calls": [{"id": "call_1", "name": "write_file", "arguments": {"path": "{{workspace}}/memory/MEMORY.md", "content": "- Deploy day: Thursday\n"}}]}, {"content": "Saved."}]},
+              "expected_responses": { "Keyword match": "Thursday" },
+              "source_provenance": "crates/aeebot-agent/src/memory.rs",
+              "ground_truth_provenance": "Memory files written by the case itself",
+              "human_review_required": true,
+              "graders": [
+                {"type": "system_prompt_contains", "contains": ["Deploy day: Thursday"]},
+                {"type": "keyword_match", "keywords": ["Thursday"]}
+              ],
+              "mock": [
+                {"content": "You deploy on Thursday."}
+              ]
+            },
+            {
+              "id": "MEM-2-2",
+              "question": "What did we fix yesterday?",
+              "setup": {"dated_files": {"memory/{{days_ago_1}}.md": "Fixed the cron sync.\n"}},
+              "expected_responses": { "Keyword match": "cron" },
+              "source_provenance": "crates/aeebot-agent/src/memory.rs",
+              "ground_truth_provenance": "Memory files written by the case itself",
+              "human_review_required": true,
+              "graders": [
+                {"type": "system_prompt_contains", "contains": ["Fixed the cron sync"]},
+                {"type": "keyword_match", "keywords": ["cron"]}
+              ],
+              "mock": [
+                {"content": "Yesterday you fixed the cron sync."}
+              ]
+            },
+            {
+              "id": "MEM-2-3",
+              "question": "Hello!",
+              "setup": {"dated_files": {"memory/{{days_ago_3}}.md": "Archived marker 7731.\n"}},
+              "expected_responses": { "Keyword match": "Hello" },
+              "source_provenance": "crates/aeebot-agent/src/memory.rs",
+              "ground_truth_provenance": "Memory files written by the case itself",
+              "human_review_required": true,
+              "graders": [
+                {"type": "system_prompt_not_contains", "contains": ["Archived marker 7731"]},
+                {"type": "keyword_match", "keywords": ["Hello"]}
+              ],
+              "mock": [
+                {"content": "Hello!"}
               ]
             }
           ]

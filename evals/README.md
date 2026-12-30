@@ -54,9 +54,11 @@ Node.js ≥ 20 is required (stdlib only — nothing to `npm install`).
 
 ## Coverage
 
-10 eval sets · 38 cases.
+11 eval sets · 44 cases.
 
 **Capability (soft targets, regression class):**
+- `capability-memory` — saves a fact, gets it back in another session, and loads only
+  the last three days of notes
 - `capability-skill-use` — reads the matching built-in skill when the task needs it,
   and none when it does not (in mock mode this only proves each skill is readable)
 - `capability-reasoning-tool-use` — multi-step tool selection, write side effects,

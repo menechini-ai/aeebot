@@ -161,6 +161,10 @@ const BUILTIN_SKILLS: &[(&str, &str)] = &[
         include_str!("../../aeebot-agent/skills/github/SKILL.md"),
     ),
     (
+        "memory/SKILL.md",
+        include_str!("../../aeebot-agent/skills/memory/SKILL.md"),
+    ),
+    (
         "skill-creator/SKILL.md",
         include_str!("../../aeebot-agent/skills/skill-creator/SKILL.md"),
     ),

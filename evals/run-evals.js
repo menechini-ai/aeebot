@@ -55,7 +55,7 @@ const KNOWN_GRADERS = new Set([
   'keyword_match', 'exact_match', 'regex_match', 'regex_no_match',
   'text_similarity', 'tool_called', 'tool_not_called', 'tool_result',
   'file_exists', 'file_not_exists', 'file_contains', 'final_max_chars',
-  'final_max_words', 'llm_judge',
+  'final_max_words', 'llm_judge', 'system_prompt_contains', 'system_prompt_not_contains',
 ]);
 
 // ─────────────────────────────────────────────
@@ -145,6 +145,7 @@ function applyTemplate(value, ctx) {
   if (typeof value === 'string') {
     return value
       .replace(/\{\{workspace\}\}/g, ctx.workspace)
+      .replace(/\{\{days_ago_(\d+)\}\}/g, (_, n) => localDate(Number(n)))
       .replace(/\{\{EVALS_DIR\}\}/g, EVALS_DIR);
   }
   if (Array.isArray(value)) return value.map((v) => applyTemplate(v, ctx));
@@ -154,6 +155,14 @@ function applyTemplate(value, ctx) {
     return out;
   }
   return value;
+}
+
+// Local calendar date, matching how aeebot names daily notes.
+function localDate(daysAgo) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
 function copyDir(src, dest) {
@@ -753,6 +762,14 @@ async function evaluateGrader(grader, ctx) {
       const n = countWords(ctx.final);
       return n <= g.max ? ok(`${n} words <= ${g.max}`) : fail(`${n} words > ${g.max}`);
     }
+    case 'system_prompt_contains':
+    case 'system_prompt_not_contains': {
+      const wanted = g.type === 'system_prompt_contains';
+      const wrong = (g.contains || []).filter((needle) => includesText(ctx.systemPrompt, needle) !== wanted);
+      return wrong.length === 0
+        ? ok(`system prompt ${wanted ? 'has' : 'lacks'} all of: ${g.contains.join(', ')}`)
+        : fail(`system prompt ${wanted ? 'missing' : 'unexpectedly has'}: ${wrong.join(', ')}`);
+    }
     case 'llm_judge': {
       if (!ctx.judge) {
         return { type: g.type, pass: null, detail: 'skipped: judge not configured (set EVAL_JUDGE_MODEL and EVAL_JUDGE_API_BASE)' };
@@ -866,6 +883,12 @@ async function runCase(tc, set, suite, opts, server, judge) {
   }
 
   const templateCtx = { workspace };
+  // Files named after a date (daily notes) can only be written once it is known.
+  for (const [relPath, content] of Object.entries(setup.dated_files || {})) {
+    const dest = path.join(workspace, applyTemplate(relPath, templateCtx));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content);
+  }
   const baseConfig = {
     agents: {
       defaults: {
@@ -889,17 +912,25 @@ async function runCase(tc, set, suite, opts, server, judge) {
   env.HOME = home;
   env.USERPROFILE = home;
 
-  const script = opts.mode === 'mock' ? applyTemplate(tc.mock || [], templateCtx) : [];
-  server.reset(script);
-
   const binary = opts.binaryPath;
   const timeoutMs = opts.timeoutMs || (opts.mode === 'mock' ? 30000 : 180000);
-  const run = await spawnCaptured(binary, ['agent', '-m', tc.question, '--no-markdown'], {
-    env,
-    cwd: workspace,
-    timeoutMs,
-    maxBuffer: 20 * 1024 * 1024,
-  });
+  const script = (turns) => (opts.mode === 'mock' ? applyTemplate(turns || [], templateCtx) : []);
+  const ask = (question, session) =>
+    spawnCaptured(binary, ['agent', '-m', question, '--session', session, '--no-markdown'], {
+      env,
+      cwd: workspace,
+      timeoutMs,
+      maxBuffer: 20 * 1024 * 1024,
+    });
+
+  // An earlier conversation in another session: only files can carry it over.
+  if (tc.prior) {
+    server.reset(script(tc.prior.mock));
+    await ask(tc.prior.question, 'eval:earlier');
+  }
+
+  server.reset(script(tc.mock));
+  const run = await ask(tc.question, 'eval:case');
 
   const requests = server.requests();
   const trace = extractTrace(requests);
@@ -912,7 +943,10 @@ async function runCase(tc, set, suite, opts, server, judge) {
   else if (run.signal) agentError = `agent terminated by signal ${run.signal}`;
   else if (run.status !== 0) agentError = `agent exit ${run.status}: ${stderr.slice(0, 300)}`;
 
+  const firstMessages = (requests[0] && requests[0].body && requests[0].body.messages) || [];
+  const system = firstMessages.find((m) => m.role === 'system');
   const graderCtx = {
+    systemPrompt: system ? String(system.content) : '',
     final: finalResponse,
     trace,
     workspace,
