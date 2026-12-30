@@ -1,0 +1,65 @@
+[workspace]
+members = [
+    "crates/aeebot-core",
+    "crates/aeebot-agent",
+    "crates/aeebot-providers",
+    "crates/aeebot-channels",
+    "crates/aeebot-cron",
+    "crates/aeebot-cli",
+    "crates/aeebot-web",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Aeebot contributors"]
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Error handling
+anyhow = "1"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# HTTP
+reqwest = { version = "0.13", features = ["json", "multipart", "stream", "rustls", "query", "form"], default-features = false }
+
+# Async trait (for dyn-dispatch async traits)
+async-trait = "0.1"
+
+# Time
+chrono = { version = "0.4", features = ["serde"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+rustyline = "19"
+colored = "3"
+dirs-next = "2"
+
+# Testing
+wiremock = "0.6"
+
+# Internal crates
+aeebot-core = { path = "crates/aeebot-core" }
+aeebot-agent = { path = "crates/aeebot-agent" }
+aeebot-providers = { path = "crates/aeebot-providers" }
+aeebot-channels = { path = "crates/aeebot-channels" }
+aeebot-cron = { path = "crates/aeebot-cron" }
+aeebot-web = { path = "crates/aeebot-web" }
+
+[profile.release]
+opt-level = "z"     # Optimize for size
+lto = true          # Link-time optimization
+strip = true        # Strip debug symbols
+codegen-units = 1   # Single codegen unit for better optimization
+panic = "abort"     # Smaller binary, no unwinding

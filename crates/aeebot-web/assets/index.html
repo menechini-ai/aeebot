@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Aeebot</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="rail" aria-label="Topics">
+      <div class="brand"><span class="logo" aria-hidden="true">Ox</span><span>Aeebot</span></div>
+      <button id="new-topic" class="primary" type="button" data-i18n="newTopic">New topic</button>
+      <input id="search" type="search" autocomplete="off" data-i18n-placeholder="search" placeholder="Search topics">
+      <ul id="topics" class="topics"></ul>
+      <div class="rail-foot">
+        <button id="open-status" class="ghost" type="button" data-i18n="status">Status</button>
+      </div>
+    </aside>
+    <div id="scrim" hidden></div>
+
+    <main>
+      <header id="topbar">
+        <button id="menu" class="icon" type="button" aria-label="Topics">☰</button>
+        <h1 id="title">Aeebot</h1>
+        <span id="model" class="badge" hidden></span>
+        <button id="theme" class="icon" type="button" aria-label="Toggle theme">◐</button>
+      </header>
+
+      <section id="thread" aria-live="polite">
+        <div id="welcome">
+          <div class="welcome-logo" aria-hidden="true">Ox</div>
+          <h2 data-i18n="welcomeTitle">How can I help?</h2>
+          <p data-i18n="welcomeBody">Ask anything. Aeebot can read files, run commands and search the web.</p>
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+        <div id="messages"></div>
+      </section>
+
+      <form id="composer" autocomplete="off">
+        <textarea id="input" rows="1" maxlength="20000" data-i18n-placeholder="composer" placeholder="Message Aeebot…"></textarea>
+        <button id="send" class="primary" type="submit" data-i18n="send">Send</button>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="status-dialog">
+    <form method="dialog">
+      <h2 data-i18n="status">Status</h2>
+      <dl id="status-body"></dl>
+      <div class="dialog-actions"><button class="ghost" data-i18n="close">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="login-dialog">
+    <form id="login-form">
+      <h2 data-i18n="loginTitle">Access token</h2>
+      <p data-i18n="loginBody">Paste the token printed by <code>aeebot webui</code>, or open the full link from the terminal.</p>
+      <input id="login-token" type="password" autocomplete="off" required>
+      <div class="dialog-actions"><button class="primary" type="submit" data-i18n="signIn">Sign in</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

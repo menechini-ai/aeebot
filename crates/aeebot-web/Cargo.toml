@@ -1,0 +1,25 @@
+[package]
+name = "aeebot-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Browser web UI for Aeebot (embedded, no build step)"
+
+[dependencies]
+aeebot-core = { workspace = true }
+aeebot-agent = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = "0.1"
+axum = "0.8"
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+getrandom = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+aeebot-providers = { workspace = true }
+async-trait = { workspace = true }
+tempfile = "3"
