@@ -27,6 +27,7 @@ use aeebot_core::types::{Message, ToolCall};
 use aeebot_providers::traits::{LlmProvider, LlmRequestConfig};
 
 use crate::agent_loop::ExecToolConfig;
+use crate::confirm::is_sensitive_call;
 use crate::context::ContextBuilder;
 use crate::tools::filesystem::{ListDirTool, ReadFileTool, WriteFileTool};
 use crate::tools::registry::ToolRegistry;
@@ -252,7 +253,16 @@ impl SubagentManager {
                         "subagent executing tool"
                     );
 
-                    let result = tools.execute(&tc.function.name, params).await;
+                    // A subagent has no user to ask, so it cannot run these.
+                    let held = self.exec_config.confirm
+                        && is_sensitive_call(&tools, &tc.function.name, &params);
+                    let result = if held {
+                        "Error: Not run: this command needs the user's confirmation. Report it \
+                         instead."
+                            .into()
+                    } else {
+                        tools.execute(&tc.function.name, params).await
+                    };
                     ContextBuilder::add_tool_result(&mut messages, &tc.id, &result);
                 }
             } else {
@@ -731,6 +741,7 @@ mod tests {
             ExecToolConfig {
                 timeout: 5,
                 env_passthrough: vec!["AEEBOT_T7_TOKEN".into()],
+                confirm: true,
             },
             false,
             LlmRequestConfig::default(),

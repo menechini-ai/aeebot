@@ -6,6 +6,7 @@
 //! - **agent_loop**: The LLM ↔ tool-calling main loop
 
 pub mod agent_loop;
+mod confirm;
 pub mod context;
 pub mod memory;
 pub mod skills;
