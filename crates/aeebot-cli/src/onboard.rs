@@ -8,7 +8,7 @@ use anyhow::Result;
 use colored::Colorize;
 
 use aeebot_core::config::{load_config, save_config};
-use aeebot_core::utils::{get_data_path, get_default_workspace_path};
+use aeebot_core::utils::get_data_path;
 
 /// Run the onboard command.
 pub fn run() -> Result<()> {
@@ -37,7 +37,9 @@ pub fn run() -> Result<()> {
     }
 
     // 2. Ensure workspace directory
-    let workspace = get_default_workspace_path();
+    // The configured workspace is the one the agent reads.
+    let configured = load_config(None).agents.defaults.workspace;
+    let workspace = crate::helpers::expand_tilde(&configured);
     std::fs::create_dir_all(&workspace)?;
     println!("  {} workspace at {}", "✓".green(), workspace.display());
 
@@ -151,6 +153,11 @@ You can also edit this file directly.
 "#;
 
 /// Built-in skills: path under `skills/` and file content.
+/// Relative paths of the skill files `onboard` installs.
+pub(crate) fn builtin_skill_files() -> impl Iterator<Item = &'static str> {
+    BUILTIN_SKILLS.iter().map(|(file, _)| *file)
+}
+
 const BUILTIN_SKILLS: &[(&str, &str)] = &[
     (
         "cron/SKILL.md",

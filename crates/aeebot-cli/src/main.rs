@@ -7,9 +7,11 @@
 //! - `aeebot agent [-m MESSAGE] [-s SESSION]` — main chat (single-shot or REPL)
 //! - `aeebot onboard` — initialize config + workspace
 //! - `aeebot status` — show configuration and provider status
+//! - `aeebot doctor [--ping] [--json]` — check the setup
 
 mod channels_cmd;
 mod cron_cmd;
+mod doctor;
 mod exec_config;
 mod gateway;
 mod helpers;
@@ -68,6 +70,17 @@ enum Commands {
 
     /// Show configuration and provider status
     Status,
+
+    /// Check the setup and say how to fix problems
+    Doctor {
+        /// Also send one short request to the model (may cost money)
+        #[arg(long, default_value_t = false)]
+        ping: bool,
+
+        /// Print the report as JSON
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 
     /// Start the gateway (all channels + agent loop)
     Gateway {
@@ -131,6 +144,7 @@ async fn main() -> Result<()> {
         }
         Commands::Onboard => onboard::run(),
         Commands::Status => status::run(),
+        Commands::Doctor { ping, json } => doctor::run(ping, json).await,
         Commands::Gateway { logs } => {
             init_logging(logs);
             gateway::run().await
