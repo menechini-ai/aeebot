@@ -212,13 +212,13 @@ impl ContextBuilder {
 fn build_multimodal_user_message(text: &str, media_paths: &[String]) -> Message {
     let mut parts = Vec::new();
 
+    // Only images are attached. Other files (audio, PDF, text) are already
+    // named in `text` by the channel, and sending them as images breaks the call.
     for path in media_paths {
-        // Skip audio files — transcription text is already in `content`
-        if is_audio_extension(path) {
+        let Some(mime) = image_mime(path) else {
             continue;
-        }
+        };
         if let Ok(data) = std::fs::read(path) {
-            let mime = guess_mime(path);
             let b64 = base64_encode(&data);
             parts.push(ContentPart::ImageUrl {
                 image_url: ImageUrl {
@@ -229,6 +229,10 @@ fn build_multimodal_user_message(text: &str, media_paths: &[String]) -> Message 
         }
     }
 
+    if parts.is_empty() {
+        return Message::user(text);
+    }
+
     parts.push(ContentPart::Text {
         text: text.to_string(),
     });
@@ -236,34 +240,15 @@ fn build_multimodal_user_message(text: &str, media_paths: &[String]) -> Message 
     Message::user_parts(parts)
 }
 
-/// Check if a file path has an audio extension.
-fn is_audio_extension(path: &str) -> bool {
-    let lower = path.to_lowercase();
-    lower.ends_with(".ogg")
-        || lower.ends_with(".oga")
-        || lower.ends_with(".opus")
-        || lower.ends_with(".mp3")
-        || lower.ends_with(".m4a")
-        || lower.ends_with(".wav")
-        || lower.ends_with(".flac")
-        || lower.ends_with(".aac")
-        || lower.ends_with(".wma")
-        || lower.ends_with(".webm")
-}
-
-/// Simple MIME guesser based on extension.
-fn guess_mime(path: &str) -> &str {
-    let lower = path.to_lowercase();
-    if lower.ends_with(".png") {
-        "image/png"
-    } else if lower.ends_with(".gif") {
-        "image/gif"
-    } else if lower.ends_with(".webp") {
-        "image/webp"
-    } else if lower.ends_with(".svg") {
-        "image/svg+xml"
-    } else {
-        "image/jpeg"
+/// MIME type of an image the model can view, or `None` for any other file.
+fn image_mime(path: &str) -> Option<&'static str> {
+    let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        _ => None,
     }
 }
 
@@ -300,13 +285,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_guess_mime() {
-        assert_eq!(guess_mime("photo.png"), "image/png");
-        assert_eq!(guess_mime("photo.PNG"), "image/png");
-        assert_eq!(guess_mime("photo.jpg"), "image/jpeg");
-        assert_eq!(guess_mime("photo.gif"), "image/gif");
-        assert_eq!(guess_mime("photo.webp"), "image/webp");
-        assert_eq!(guess_mime("photo.unknown"), "image/jpeg");
+    fn only_images_are_attached() {
+        assert_eq!(image_mime("photo.PNG"), Some("image/png"));
+        assert_eq!(image_mime("photo.jpeg"), Some("image/jpeg"));
+        for other in ["report.pdf", "notes.txt", "voice.ogg", "logo.svg", "jpg"] {
+            assert_eq!(image_mime(other), None, "{other}");
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let attach = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"bytes").unwrap();
+            path.display().to_string()
+        };
+        let as_json = |media: &[String]| {
+            let message = build_multimodal_user_message("see file", media);
+            serde_json::to_string(&message).unwrap()
+        };
+
+        assert!(!as_json(&[attach("report.pdf")]).contains("image_url"));
+        assert!(as_json(&[attach("shot.png")]).contains("data:image/png;base64,"));
     }
 
     #[test]
