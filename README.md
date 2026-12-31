@@ -102,6 +102,21 @@ A skill is a `SKILL.md` that teaches the agent a procedure with the existing too
 Plain files in the workspace: `memory/MEMORY.md` for durable facts (the first 8 KB go in the
 prompt) and `memory/YYYY-MM-DD.md` for daily notes (the last three days go in the prompt).
 
+## 🩺 Doctor
+
+`aeebot doctor` checks the config, workspace, model, skills and PDF reader and says how to fix what
+is wrong. Add `--ping` to send one short request to the model, `--json` for scripts.
+
+## ✋ Confirmation
+
+Commands that delete, push, kill processes, drop tables or change infrastructure are not run right
+away: the agent shows the exact command, and it runs only if your next message is `confirm` (or
+`confirma`). This works in the interactive chat, the web UI and the channels. With `agent -m`,
+subagents and background results, such commands are not run at all. It covers `exec` only, not file
+writes or MCP tools, and it is a filter, not a sandbox. Turn it off with `tools.exec.confirm: false`.
+
+[Privacy](docs/privacy.md): what leaves your computer and what is kept.
+
 ## 🔒 Security
 
 The agent can run commands and change files. By default it is **not** restricted to the
