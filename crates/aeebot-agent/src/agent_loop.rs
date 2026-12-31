@@ -18,6 +18,7 @@ use aeebot_core::session::manager::SessionManager;
 use aeebot_core::types::{Message, ToolCall};
 use aeebot_providers::traits::{LlmProvider, LlmRequestConfig};
 
+use crate::confirm::{is_confirmation, is_sensitive_call, Confirmations};
 use crate::context::ContextBuilder;
 use crate::subagent::SubagentManager;
 use crate::tools::filesystem::{EditFileTool, ListDirTool, ReadFileTool, WriteFileTool};
@@ -37,6 +38,8 @@ pub struct ExecToolConfig {
     pub timeout: u64,
     /// Env var names passed through to child processes.
     pub env_passthrough: Vec<String>,
+    /// Hold sensitive commands until the user confirms them.
+    pub confirm: bool,
 }
 
 impl Default for ExecToolConfig {
@@ -44,6 +47,7 @@ impl Default for ExecToolConfig {
         Self {
             timeout: 60,
             env_passthrough: vec![],
+            confirm: true,
         }
     }
 }
@@ -92,6 +96,10 @@ pub struct AgentLoop {
     sessions: SessionManager,
     /// Reference to the message tool (for set_context).
     message_tool: Arc<MessageTool>,
+    /// Sensitive commands waiting for the user's confirmation.
+    confirmations: Confirmations,
+    /// Whether sensitive commands wait for confirmation.
+    confirm_exec: bool,
     /// Spawn tool reference (for set_context).
     spawn_tool: Arc<SpawnTool>,
     /// Subagent manager (also held by SpawnTool; kept for direct access).
@@ -151,6 +159,8 @@ impl AgentLoop {
         let message_tool = Arc::new(MessageTool::new(None));
         tools.register(message_tool.clone());
 
+        let confirm_exec = exec_config.confirm;
+
         // Subagent manager + spawn tool
         let subagent_manager = Arc::new(SubagentManager::new(
             provider.clone(),
@@ -185,6 +195,8 @@ impl AgentLoop {
             message_tool,
             spawn_tool,
             subagent_manager,
+            confirmations: Confirmations::default(),
+            confirm_exec,
         }
     }
 
@@ -239,6 +251,32 @@ impl AgentLoop {
         }
     }
 
+    /// Run one tool call, holding a sensitive command instead. `owner` is the
+    /// session and sender able to confirm it; `None` when nobody can.
+    async fn run_tool(
+        &self,
+        name: &str,
+        params: HashMap<String, serde_json::Value>,
+        owner: Option<(&str, &str)>,
+    ) -> String {
+        if !(self.confirm_exec && is_sensitive_call(&self.tools, name, &params)) {
+            return self.tools.execute(name, params).await;
+        }
+        match owner {
+            Some((session, sender)) if self.confirmations.hold(session, sender, params) => {
+                "Not run: the user was asked to confirm this command. Do not retry it or \
+                 work around it."
+                    .into()
+            }
+            Some(_) => {
+                "Error: Not run: another command is already waiting for confirmation.".into()
+            }
+            None => "Error: Not run: this command needs the user's confirmation, which is \
+                     not available here."
+                .into(),
+        }
+    }
+
     /// Process a single inbound message → outbound response.
     ///
     /// This is the core agent logic:
@@ -274,6 +312,34 @@ impl AgentLoop {
         self.spawn_tool
             .set_context(&msg.channel, &msg.chat_id)
             .await;
+
+        // A held command is released by the program, never by the model. Any
+        // other message from the same sender drops it.
+        if let Some(held) = self.confirmations.take(&session_key, &msg.sender_id) {
+            if is_confirmation(&msg.content) && !held.expired() {
+                let command = held.command().to_string();
+                let arguments = serde_json::to_value(&held.params).unwrap_or_default();
+                let id = "confirmed".to_string();
+                emit(AgentEvent::ToolCall {
+                    id: id.clone(),
+                    name: "exec".into(),
+                    arguments,
+                });
+                let result = self.tools.execute("exec", held.params).await;
+                emit(AgentEvent::ToolResult {
+                    id,
+                    name: "exec".into(),
+                    ok: !result.starts_with("Error"),
+                    result: result.clone(),
+                });
+                let content = format!("Confirmed and ran `{command}`:\n\n{result}");
+                self.sessions
+                    .add_message(&session_key, Message::user(&msg.content));
+                self.sessions
+                    .add_message(&session_key, Message::assistant(&content));
+                return Ok(OutboundMessage::new(&msg.channel, &msg.chat_id, &content));
+            }
+        }
 
         // Get session history
         let history = self.sessions.get_history(&session_key, 50);
@@ -333,7 +399,8 @@ impl AgentLoop {
                         arguments: serde_json::to_value(&params).unwrap_or_default(),
                     });
 
-                    let result = self.tools.execute(&tc.function.name, params).await;
+                    let owner = Some((session_key.as_str(), msg.sender_id.as_str()));
+                    let result = self.run_tool(&tc.function.name, params, owner).await;
 
                     emit(AgentEvent::ToolResult {
                         id: tc.id.clone(),
@@ -358,8 +425,11 @@ impl AgentLoop {
         }
 
         // If we exhausted iterations without a final answer
-        let content = final_content
+        let mut content = final_content
             .unwrap_or_else(|| "I've completed processing but have no response to give.".into());
+        if let Some(question) = self.confirmations.question(&session_key, &msg.sender_id) {
+            content = format!("{content}\n\n{question}");
+        }
 
         // Save conversation to session
         self.sessions
@@ -442,7 +512,7 @@ impl AgentLoop {
                 for tc in &tool_calls {
                     let params: HashMap<String, serde_json::Value> =
                         serde_json::from_str(&tc.function.arguments).unwrap_or_default();
-                    let result = self.tools.execute(&tc.function.name, params).await;
+                    let result = self.run_tool(&tc.function.name, params, None).await;
                     ContextBuilder::add_tool_result(&mut messages, &tc.id, &result);
                 }
             } else {
@@ -587,6 +657,50 @@ mod tests {
             Some(test_session_manager()),
             None,
         )
+    }
+
+    #[tokio::test]
+    async fn sensitive_command_runs_only_after_the_sender_confirms() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("keep.txt");
+        let command = format!("rm {}", file.display());
+        let ask = || LlmResponse {
+            tool_calls: vec![ToolCall::new(
+                "call_1",
+                "bash",
+                serde_json::json!({ "command": command }).to_string(),
+            )],
+            ..Default::default()
+        };
+        let say = |text: &str| LlmResponse {
+            content: Some(text.into()),
+            ..Default::default()
+        };
+        let provider = Arc::new(MockProvider {
+            responses: std::sync::Mutex::new(vec![
+                ask(),
+                say("Waiting."),
+                say("Cancelled."),
+                ask(),
+                say("Waiting."),
+            ]),
+        });
+        let agent = create_test_loop(provider);
+        let send = |text: &'static str| agent.process_direct_in_session("cli:confirm", text);
+
+        // Held, then dropped by any other reply.
+        std::fs::write(&file, "x").unwrap();
+        let reply = send("delete it").await.unwrap();
+        assert!(reply.contains(&command), "{reply}");
+        assert!(file.exists());
+        send("no").await.unwrap();
+        assert!(file.exists());
+
+        // Held again, then released by the program.
+        send("delete it").await.unwrap();
+        let reply = send("confirm").await.unwrap();
+        assert!(reply.starts_with("Confirmed and ran"), "{reply}");
+        assert!(!file.exists());
     }
 
     #[tokio::test]

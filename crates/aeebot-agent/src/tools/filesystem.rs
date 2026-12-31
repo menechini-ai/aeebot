@@ -681,6 +681,8 @@ mod tests {
 
     #[tokio::test]
     async fn read_file_extracts_pdf_text() {
+        // Other tests replace PATH; the extractor is looked up through it.
+        let _env = crate::tools::shell::tests::ENV_LOCK.lock().await;
         if std::process::Command::new("pdftotext")
             .arg("-v")
             .output()

@@ -64,6 +64,7 @@ dependencies = [
  "dirs-next",
  "rustls",
  "rustyline",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

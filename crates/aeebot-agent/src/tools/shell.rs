@@ -41,6 +41,14 @@ const DENY_PATTERNS: &[&str] = &[
     r":\(\)\s*\{.*\};\s*:", // fork bomb
 ];
 
+static DENY_SET: LazyLock<regex::RegexSet> =
+    LazyLock::new(|| regex::RegexSet::new(DENY_PATTERNS).expect("valid deny patterns"));
+
+/// Whether the deny-list refuses this command (given in lowercase).
+pub(crate) fn is_denied(lower: &str) -> bool {
+    DENY_SET.is_match(lower)
+}
+
 /// Absolute paths (unix or windows style) mentioned in a command.
 static ABS_PATH_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?:/[^\s"']+|[A-Za-z]:\\[^\s"']+)"#).expect("valid regex"));

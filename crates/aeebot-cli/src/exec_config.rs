@@ -11,6 +11,7 @@ pub fn exec_tool_config(core: &CoreExecConfig) -> ExecToolConfig {
     ExecToolConfig {
         timeout: core.timeout.clamp(MIN_TIMEOUT_SECS, MAX_TIMEOUT_SECS),
         env_passthrough: core.env_passthrough.clone(),
+        confirm: core.confirm,
     }
 }
 
@@ -23,10 +24,12 @@ mod tests {
         let core = CoreExecConfig {
             timeout: 7,
             env_passthrough: vec!["X".into()],
+            confirm: false,
         };
         let agent = exec_tool_config(&core);
         assert_eq!(agent.timeout, 7);
         assert_eq!(agent.env_passthrough, ["X"]);
+        assert!(!agent.confirm);
     }
 
     #[test]
@@ -35,6 +38,7 @@ mod tests {
             exec_tool_config(&CoreExecConfig {
                 timeout: t,
                 env_passthrough: vec![],
+                confirm: true,
             })
             .timeout
         };

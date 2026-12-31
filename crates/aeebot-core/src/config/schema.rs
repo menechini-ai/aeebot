@@ -549,6 +549,8 @@ pub struct ExecToolConfig {
     pub timeout: u64,
     /// Env var names passed through to child processes (exec clears the rest).
     pub env_passthrough: Vec<String>,
+    /// Ask the user before running sensitive commands (delete, push, kill...).
+    pub confirm: bool,
 }
 
 impl Default for ExecToolConfig {
@@ -556,6 +558,7 @@ impl Default for ExecToolConfig {
         Self {
             timeout: 60,
             env_passthrough: vec![],
+            confirm: true,
         }
     }
 }
