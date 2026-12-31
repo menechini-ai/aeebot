@@ -57,6 +57,7 @@ RUN apt-get update && \
         ca-certificates \
         curl \
         git \
+        poppler-utils \
         tmux \
         gnupg \
     && mkdir -p /etc/apt/keyrings \

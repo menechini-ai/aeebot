@@ -92,6 +92,11 @@ A skill is a `SKILL.md` that teaches the agent a procedure with the existing too
 `weather` in `~/.aeebot/workspace/skills/`, where you can add your own as
 `<name>/SKILL.md`.
 
+## 📄 PDFs
+
+`read_file` returns the text of a PDF. It needs `pdftotext` (`brew install poppler` or
+`apt install poppler-utils`; the Docker image has it). Scanned PDFs have no text and need OCR.
+
 ## 🧠 Memory
 
 Plain files in the workspace: `memory/MEMORY.md` for durable facts (the first 8 KB go in the

@@ -5,9 +5,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use tokio::process::Command;
 
 use super::base::{require_string, Tool, ToolEffect};
 
@@ -84,6 +86,69 @@ fn dirs_like_home() -> Option<PathBuf> {
 }
 
 // ─────────────────────────────────────────────
+// PDF text
+// ─────────────────────────────────────────────
+
+/// Most bytes of extracted PDF text returned to the model.
+const PDF_TEXT_LIMIT: usize = 100 * 1024;
+const PDF_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn is_pdf(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+/// Extract the text of a PDF with Poppler's `pdftotext`. A separate process
+/// keeps the parsing of an untrusted file out of the agent.
+async fn pdf_text(program: &str, path: &Path) -> anyhow::Result<String> {
+    let run = Command::new(program)
+        .args(["-layout", "-enc", "UTF-8"])
+        .arg(path)
+        .arg("-")
+        // The parser needs no secrets from the agent's environment.
+        .env_clear()
+        .envs(std::env::var_os("PATH").map(|value| ("PATH", value)))
+        .kill_on_drop(true)
+        .output();
+
+    let output = tokio::time::timeout(PDF_TIMEOUT, run)
+        .await
+        .map_err(|_| anyhow::anyhow!("Reading {} timed out", path.display()))?
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => anyhow::anyhow!(
+                "Reading PDFs needs `{program}` (package poppler or poppler-utils), \
+                 which is not installed"
+            ),
+            _ => anyhow::anyhow!("Failed to run {program}: {e}"),
+        })?;
+
+    if !output.status.success() {
+        anyhow::bail!(
+            "Failed to read {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    if text.trim().is_empty() {
+        anyhow::bail!(
+            "{} has no extractable text; it is probably a scan and needs OCR",
+            path.display()
+        );
+    }
+    if text.len() > PDF_TEXT_LIMIT {
+        let mut end = PDF_TEXT_LIMIT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+        text.push_str("\n\n[PDF text truncated here]");
+    }
+    Ok(text)
+}
+
+// ─────────────────────────────────────────────
 // ReadFileTool
 // ─────────────────────────────────────────────
 
@@ -109,7 +174,7 @@ impl Tool for ReadFileTool {
     }
 
     fn description(&self) -> &str {
-        "Read the contents of a file at the given path. Returns the full text content."
+        "Read the contents of a file at the given path. Returns the full text content; for a PDF, its extracted text."
     }
 
     fn parameters(&self) -> Value {
@@ -134,6 +199,10 @@ impl Tool for ReadFileTool {
         }
         if !path.is_file() {
             anyhow::bail!("Not a file: {}", path.display());
+        }
+
+        if is_pdf(&path) {
+            return pdf_text("pdftotext", &path).await;
         }
 
         let content = std::fs::read_to_string(&path)
@@ -592,5 +661,48 @@ mod tests {
             assert_eq!(def.tool_type, "function");
             assert!(!def.function.description.is_empty());
         }
+    }
+
+    /// A one-page PDF holding `text`; Poppler rebuilds the missing xref table.
+    fn pdf_with(text: &str) -> String {
+        let stream = format!("BT /F1 12 Tf 20 100 Td ({text}) Tj ET");
+        format!(
+            "%PDF-1.4\n\
+             1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
+             2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n\
+             3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R\
+             /Resources<</Font<</F1 5 0 R>>>>>>endobj\n\
+             4 0 obj<</Length {}>>stream\n{stream}\nendstream endobj\n\
+             5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n\
+             trailer<</Root 1 0 R>>\n%%EOF\n",
+            stream.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn read_file_extracts_pdf_text() {
+        if std::process::Command::new("pdftotext")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
+            eprintln!("skipped: pdftotext is not installed");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Report.PDF");
+        std::fs::write(&path, pdf_with("Invoice total 4217")).unwrap();
+        let params = HashMap::from([("path".to_string(), json!(path.to_str().unwrap()))]);
+
+        let text = ReadFileTool::new(None).execute(params).await.unwrap();
+        assert!(text.contains("Invoice total 4217"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn missing_pdf_extractor_says_what_to_install() {
+        let error = pdf_text("aeebot-no-such-program", Path::new("/tmp/a.pdf"))
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("poppler"), "{error}");
     }
 }
